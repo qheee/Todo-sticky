@@ -19,8 +19,8 @@ Windows 桌面上的 to-do 便签。无边框，可以始终置顶，数据保�
 需要 Python 3.9 或以上。
 
 ```bat
-git clone https://github.com/<你的用户名>/todo-sticky.git
-cd todo-sticky
+git clone https://github.com/qheee/Todo-sticky.git
+cd Todo-sticky
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 ```

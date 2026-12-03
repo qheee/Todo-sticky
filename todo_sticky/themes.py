@@ -1,4 +1,5 @@
 """Color themes and the stylesheet built from them."""
+from pathlib import Path
 
 THEMES = {
     "yellow": {"name": "便签黄", "bg": "#fff7b1", "side": "#fbe98a", "text": "#3b3a30", "muted": "#8a856a",
@@ -13,11 +14,9 @@ THEMES = {
                "accent": "#e0b84f", "input": "#30353c", "border": "#3b4048", "hover": "#30353c", "sel": "#3a4049"},
 }
 
-from pathlib import Path
-
 CHECK_ICON = (Path(__file__).resolve().parent / "check.svg").as_posix()
 
-FONT ='"Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif'
+FONT = '"Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", sans-serif'
 
 
 def stylesheet(key: str) -> str:
