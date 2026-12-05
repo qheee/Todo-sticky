@@ -18,6 +18,7 @@ DEFAULT_SETTINGS = {
     "selected_tag": ALL_TAG,
     "sidebar_visible": True,
     "hide_done": False,
+    "language": None,          # None = follow Windows, or "zh" / "en"
 }
 
 TAG_COLORS = ["#e57373", "#64b5f6", "#81c784", "#ffb74d", "#ba68c8", "#4db6ac", "#f06292", "#a1887f"]
@@ -42,8 +43,9 @@ def _parse_dt(value: Optional[str]) -> Optional[datetime]:
 
 
 class Store:
-    def __init__(self, path: Optional[Path] = None):
+    def __init__(self, path: Optional[Path] = None, default_tag_names: tuple = ("工作", "生活")):
         self.path = Path(path) if path else default_data_dir() / "data.json"
+        self._default_tag_names = default_tag_names
         self.tags: list[dict] = []
         self.tasks: list[dict] = []
         self.settings: dict = dict(DEFAULT_SETTINGS)
@@ -53,8 +55,8 @@ class Store:
     def load(self) -> None:
         if not self.path.exists():
             self.tags = [
-                {"id": _new_id(), "name": "工作", "color": TAG_COLORS[1]},
-                {"id": _new_id(), "name": "生活", "color": TAG_COLORS[2]},
+                {"id": _new_id(), "name": name, "color": TAG_COLORS[(i + 1) % len(TAG_COLORS)]}
+                for i, name in enumerate(self._default_tag_names)
             ]
             return
         try:

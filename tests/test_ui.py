@@ -19,7 +19,9 @@ def app():
 
 @pytest.fixture
 def win(app, tmp_path):
-    w = StickyWindow(Store(tmp_path / "data.json"))
+    store = Store(tmp_path / "data.json")
+    store.settings["language"] = "zh"
+    w = StickyWindow(store)
     w.show()
     app.processEvents()
     yield w
@@ -100,3 +102,25 @@ def test_inline_edit_text(win, app):
     win.task_list.item(0).setText("新")
     app.processEvents()
     assert win.store.tasks[0]["text"] == "新"
+
+
+def test_switch_language_live(win, app):
+    win.store.add_task("写论文")
+    win.refresh_tasks()
+    win.set_language("en")
+    assert win.input.placeholderText() == "Add a task, press Enter"
+    assert win.count_label.text() == "1 open"
+    assert win.tag_list.item(0).text().startswith("All")
+    assert win.title.text() == "To-Do · All"
+    menu_titles = [a.text() for a in win.menu_btn.menu().actions() if a.text()]
+    assert "Theme" in menu_titles and "Opacity" in menu_titles
+    assert texts(win) == ["写论文"]  # user content is not translated
+    win.set_language("zh")
+    assert win.count_label.text() == "1 项未完成"
+    assert win.store.settings["language"] == "zh"
+
+
+def test_follow_system_setting_is_saved(win, app):
+    win.set_language(None)
+    assert win.store.settings["language"] is None
+    assert Store(win.store.path).settings["language"] is None

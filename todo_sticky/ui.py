@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QDateTime, QPoint, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QDateTime, QLocale, QPoint, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QBrush, QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QColorDialog, QDateTimeEdit, QDialog, QDialogButtonBox, QFrame,
@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (
     QToolButton, QVBoxLayout, QWidget,
 )
 
-from . import autostart
+from . import autostart, i18n
+from .i18n import tr
 from .store import ALL_TAG, Store
 from .themes import THEMES, colors, stylesheet
 
@@ -44,11 +45,15 @@ def make_icon(color: str = "#f2c94c") -> QIcon:
     return QIcon(pm)
 
 
+def system_language() -> str:
+    return i18n.language_from_locales(QLocale.system().uiLanguages())
+
+
 def fmt_due(due: datetime, now: datetime) -> str:
     if due.date() == now.date():
-        return f"今天 {due:%H:%M}"
+        return tr("today", time=f"{due:%H:%M}")
     if due.date() == (now + timedelta(days=1)).date():
-        return f"明天 {due:%H:%M}"
+        return tr("tomorrow", time=f"{due:%H:%M}")
     if due.year == now.year:
         return f"{due:%m-%d %H:%M}"
     return f"{due:%Y-%m-%d}"
@@ -104,7 +109,7 @@ class TaskDelegate(QStyledItemDelegate):
 class DueDialog(QDialog):
     def __init__(self, parent: QWidget, current: Optional[datetime]):
         super().__init__(parent)
-        self.setWindowTitle("截止时间")
+        self.setWindowTitle(tr("due_title"))
         self.result_due: Optional[datetime] = current
         self.cleared = False
         now = datetime.now().replace(second=0, microsecond=0)
@@ -118,9 +123,9 @@ class DueDialog(QDialog):
         if tonight <= now:
             tonight += timedelta(days=1)
         presets = [
-            ("1 小时后", now + timedelta(hours=1)),
-            ("今晚 20:00", tonight),
-            ("明早 9:00", (now + timedelta(days=1)).replace(hour=9, minute=0)),
+            (tr("in_1_hour"), now + timedelta(hours=1)),
+            (tr("tonight"), tonight),
+            (tr("tomorrow_morning"), (now + timedelta(days=1)).replace(hour=9, minute=0)),
         ]
         for label, dt in presets:
             b = QPushButton(label)
@@ -128,9 +133,9 @@ class DueDialog(QDialog):
             quick.addWidget(b)
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Ok).setText("确定")
-        buttons.button(QDialogButtonBox.Cancel).setText("取消")
-        clear = buttons.addButton("清除", QDialogButtonBox.ResetRole)
+        buttons.button(QDialogButtonBox.Ok).setText(tr("ok"))
+        buttons.button(QDialogButtonBox.Cancel).setText(tr("cancel"))
+        clear = buttons.addButton(tr("clear"), QDialogButtonBox.ResetRole)
         clear.clicked.connect(self._clear)
         buttons.accepted.connect(self._ok)
         buttons.rejected.connect(self.reject)
@@ -157,8 +162,9 @@ class StickyWindow(QWidget):
         self.entry_script = entry_script
         self._drag_offset: Optional[QPoint] = None
         self._populating = False
+        i18n.set_language(i18n.resolve(store.settings.get("language"), system_language()))
 
-        self.setWindowTitle("To-Do 便签")
+        self.setWindowTitle(tr("app_title"))
         self.setWindowIcon(make_icon())
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setMinimumSize(300, 260)
@@ -195,18 +201,18 @@ class StickyWindow(QWidget):
         tb = QHBoxLayout(self.titlebar)
         tb.setContentsMargins(0, 0, 0, 0)
         tb.setSpacing(2)
-        self.sidebar_btn = QToolButton(text="☰", toolTip="显示/隐藏标签栏")
+        self.sidebar_btn = QToolButton(text="☰")
         self.sidebar_btn.clicked.connect(self.toggle_sidebar)
         self.title = QLabel("To-Do", objectName="Title")
-        self.pin_btn = QToolButton(text="📌", toolTip="始终置顶", checkable=True)
+        self.pin_btn = QToolButton(text="📌", checkable=True)
         self.pin_btn.setChecked(bool(self.store.settings["always_on_top"]))
         self.pin_btn.toggled.connect(self.set_always_on_top)
-        self.menu_btn = QToolButton(text="⚙", toolTip="设置")
+        self.menu_btn = QToolButton(text="⚙")
         self.menu_btn.setPopupMode(QToolButton.InstantPopup)
         self.menu_btn.setMenu(self._build_settings_menu())
-        self.min_btn = QToolButton(text="—", toolTip="最小化到托盘")
+        self.min_btn = QToolButton(text="—")
         self.min_btn.clicked.connect(self.minimize)
-        self.close_btn = QToolButton(text="✕", toolTip="退出")
+        self.close_btn = QToolButton(text="✕")
         self.close_btn.clicked.connect(self.quit_app)
         for w in (self.sidebar_btn, self.title):
             tb.addWidget(w)
@@ -231,17 +237,17 @@ class StickyWindow(QWidget):
         self.tag_list.customContextMenuRequested.connect(self._tag_menu)
         self.tag_list.currentItemChanged.connect(self._tag_selected)
         self.tag_list.itemDoubleClicked.connect(lambda it: self.rename_tag(it.data(ROLE_ID)))
-        add_tag = QToolButton(text="＋ 标签", toolTip="新建标签")
-        add_tag.clicked.connect(self.add_tag_dialog)
+        self.add_tag_btn = QToolButton()
+        self.add_tag_btn.clicked.connect(self.add_tag_dialog)
         sl.addWidget(self.tag_list, 1)
-        sl.addWidget(add_tag)
+        sl.addWidget(self.add_tag_btn)
         body.addWidget(self.sidebar)
         self.sidebar.setVisible(bool(self.store.settings.get("sidebar_visible", True)))
 
         # main column
         main = QVBoxLayout()
         main.setSpacing(6)
-        self.input = QLineEdit(placeholderText="添加任务，回车确认")
+        self.input = QLineEdit()
         self.input.returnPressed.connect(self.add_task_from_input)
         main.addWidget(self.input)
 
@@ -262,33 +268,59 @@ class StickyWindow(QWidget):
 
         bottom = QHBoxLayout()
         self.count_label = QLabel(objectName="Muted")
-        clear_btn = QToolButton(text="清除已完成")
-        clear_btn.clicked.connect(self.clear_done)
+        self.clear_btn = QToolButton()
+        self.clear_btn.clicked.connect(self.clear_done)
         bottom.addWidget(self.count_label)
         bottom.addStretch(1)
-        bottom.addWidget(clear_btn)
+        bottom.addWidget(self.clear_btn)
         bottom.addWidget(QSizeGrip(self), 0, Qt.AlignBottom | Qt.AlignRight)
         main.addLayout(bottom)
         body.addLayout(main, 1)
 
-        del_act = QAction("删除", self.task_list)
-        del_act.setShortcut(QKeySequence.Delete)
-        del_act.setShortcutContext(Qt.WidgetShortcut)  # not while editing a task's text
-        del_act.triggered.connect(self.delete_selected)
-        self.task_list.addAction(del_act)
+        self.del_act = QAction(self.task_list)
+        self.del_act.setShortcut(QKeySequence.Delete)
+        self.del_act.setShortcutContext(Qt.WidgetShortcut)  # not while editing a task's text
+        self.del_act.triggered.connect(self.delete_selected)
+        self.task_list.addAction(self.del_act)
+        self._apply_static_texts()
+
+    def _apply_static_texts(self) -> None:
+        self.setWindowTitle(tr("app_title"))
+        self.sidebar_btn.setToolTip(tr("tip_sidebar"))
+        self.pin_btn.setToolTip(tr("tip_pin"))
+        self.menu_btn.setToolTip(tr("tip_settings"))
+        self.min_btn.setToolTip(tr("tip_minimize"))
+        self.close_btn.setToolTip(tr("tip_quit"))
+        self.add_tag_btn.setText(tr("add_tag_button"))
+        self.add_tag_btn.setToolTip(tr("new_tag"))
+        self.input.setPlaceholderText(tr("input_placeholder"))
+        self.clear_btn.setText(tr("clear_done"))
+        self.del_act.setText(tr("delete"))
+
+    def set_language(self, setting: Optional[str]) -> None:
+        """setting: None follows Windows, or 'zh' / 'en'. Takes effect immediately."""
+        self.store.set_setting("language", setting)
+        i18n.set_language(i18n.resolve(setting, system_language()))
+        self._apply_static_texts()
+        old = self.menu_btn.menu()
+        self.menu_btn.setMenu(self._build_settings_menu())
+        if old:
+            old.deleteLater()
+        self._build_tray_menu()
+        self._refresh_all()
 
     def _build_settings_menu(self) -> QMenu:
         menu = QMenu(self)
-        theme_menu = menu.addMenu("主题颜色")
+        theme_menu = menu.addMenu(tr("theme"))
         self.theme_group = QActionGroup(self)
-        for key, t in THEMES.items():
-            a = theme_menu.addAction(t["name"])
+        for key in THEMES:
+            a = theme_menu.addAction(tr(f"theme_{key}"))
             a.setCheckable(True)
             a.setChecked(key == self.store.settings["theme"])
             a.triggered.connect(lambda _=False, k=key: self.set_theme(k))
             self.theme_group.addAction(a)
 
-        op_menu = menu.addMenu("透明度")
+        op_menu = menu.addMenu(tr("opacity"))
         self.op_group = QActionGroup(self)
         cur = float(self.store.settings.get("opacity", 0.95))
         for v in OPACITIES:
@@ -299,23 +331,33 @@ class StickyWindow(QWidget):
             self.op_group.addAction(a)
 
         menu.addSeparator()
-        self.hide_done_act = menu.addAction("隐藏已完成")
+        self.hide_done_act = menu.addAction(tr("hide_done"))
         self.hide_done_act.setCheckable(True)
         self.hide_done_act.setChecked(bool(self.store.settings.get("hide_done")))
         self.hide_done_act.toggled.connect(self.set_hide_done)
 
-        self.autostart_act = menu.addAction("开机自启")
+        self.autostart_act = menu.addAction(tr("autostart"))
         self.autostart_act.setCheckable(True)
         if autostart.is_supported() and self.entry_script:
             self.autostart_act.setChecked(autostart.is_enabled())
             self.autostart_act.toggled.connect(self.set_autostart)
         else:
             self.autostart_act.setEnabled(False)
-            self.autostart_act.setToolTip("仅 Windows 可用")
+            self.autostart_act.setToolTip(tr("autostart_only_win"))
+
+        lang_menu = menu.addMenu(tr("language"))
+        self.lang_group = QActionGroup(self)
+        cur_lang = self.store.settings.get("language")
+        for setting, label in ((None, tr("lang_system")), ("zh", "中文"), ("en", "English")):
+            a = lang_menu.addAction(label)
+            a.setCheckable(True)
+            a.setChecked(cur_lang == setting)
+            a.triggered.connect(lambda _=False, s=setting: self.set_language(s))
+            self.lang_group.addAction(a)
 
         menu.addSeparator()
-        menu.addAction("打开数据文件夹").triggered.connect(self.open_data_dir)
-        menu.addAction("退出").triggered.connect(self.quit_app)
+        menu.addAction(tr("open_data_dir")).triggered.connect(self.open_data_dir)
+        menu.addAction(tr("quit")).triggered.connect(self.quit_app)
         return menu
 
     def _build_tray(self) -> None:
@@ -323,16 +365,21 @@ class StickyWindow(QWidget):
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
         self.tray = QSystemTrayIcon(make_icon(), self)
-        self.tray.setToolTip("To-Do 便签")
-        m = QMenu()
-        m.addAction("显示 / 隐藏").triggered.connect(self.toggle_visible)
-        m.addAction("退出").triggered.connect(self.quit_app)
-        self._tray_menu = m
-        self.tray.setContextMenu(m)
+        self._build_tray_menu()
         self.tray.activated.connect(
             lambda reason: self.toggle_visible() if reason == QSystemTrayIcon.Trigger else None)
         self.tray.messageClicked.connect(self.show_and_raise)
         self.tray.show()
+
+    def _build_tray_menu(self) -> None:
+        if not self.tray:
+            return
+        self.tray.setToolTip(tr("app_title"))
+        m = QMenu()
+        m.addAction(tr("tray_toggle")).triggered.connect(self.toggle_visible)
+        m.addAction(tr("quit")).triggered.connect(self.quit_app)
+        self._tray_menu = m  # keep a reference; the tray does not own it
+        self.tray.setContextMenu(m)
 
     # ---------------- window behaviour ----------------
     def _apply_flags(self, show: bool = True) -> None:
@@ -440,7 +487,7 @@ class StickyWindow(QWidget):
         try:
             autostart.set_enabled(on, self.entry_script)
         except Exception as exc:  # registry errors
-            QMessageBox.warning(self, "开机自启", f"设置失败：{exc}")
+            QMessageBox.warning(self, tr("autostart"), tr("autostart_failed", error=exc))
             self.autostart_act.blockSignals(True)
             self.autostart_act.setChecked(not on)
             self.autostart_act.blockSignals(False)
@@ -459,7 +506,7 @@ class StickyWindow(QWidget):
     def refresh_tags(self) -> None:
         self._populating = True
         self.tag_list.clear()
-        entries = [(ALL_TAG, "全部", None)] + [(t["id"], t["name"], t["color"]) for t in self.store.tags]
+        entries = [(ALL_TAG, tr("all"), None)] + [(t["id"], t["name"], t["color"]) for t in self.store.tags]
         selected_row = 0
         for row, (tid, name, color) in enumerate(entries):
             n = self.store.task_count(tid)
@@ -480,8 +527,8 @@ class StickyWindow(QWidget):
                 selected_row = row
         self.tag_list.setCurrentRow(selected_row)
         self._populating = False
-        name = "全部" if self.current_tag == ALL_TAG else (self.store.tag(self.current_tag) or {}).get("name", "全部")
-        self.title.setText(f"To-Do · {name}")
+        tag = self.store.tag(self.current_tag)
+        self.title.setText(tr("title_with_tag", name=tag["name"] if tag else tr("all")))
 
     def _tag_selected(self, cur: QListWidgetItem, _prev) -> None:
         if self._populating or cur is None:
@@ -491,7 +538,7 @@ class StickyWindow(QWidget):
         self.refresh_tasks()
 
     def add_tag_dialog(self) -> None:
-        name, ok = QInputDialog.getText(self, "新建标签", "标签名称：")
+        name, ok = self._ask_text(tr("new_tag"), tr("tag_name"))
         if ok and name.strip():
             tag = self.store.add_tag(name)
             self.store.set_setting("selected_tag", tag["id"])
@@ -502,26 +549,43 @@ class StickyWindow(QWidget):
         tag = self.store.tag(tag_id)
         if not tag:
             return
-        name, ok = QInputDialog.getText(self, "重命名标签", "标签名称：", text=tag["name"])
+        name, ok = self._ask_text(tr("rename_tag"), tr("tag_name"), tag["name"])
         if ok and name.strip():
             self.store.rename_tag(tag_id, name)
             self.refresh_tags()
 
+    def _ask_text(self, title: str, label: str, text: str = "") -> tuple[str, bool]:
+        dlg = QInputDialog(self)
+        dlg.setWindowTitle(title)
+        dlg.setLabelText(label)
+        dlg.setTextValue(text)
+        dlg.setOkButtonText(tr("ok"))
+        dlg.setCancelButtonText(tr("cancel"))
+        ok = dlg.exec() == QDialog.Accepted
+        return dlg.textValue(), ok
+
+    def _confirm(self, title: str, text: str) -> bool:
+        box = QMessageBox(QMessageBox.Question, title, text, parent=self)
+        yes = box.addButton(tr("yes"), QMessageBox.YesRole)
+        box.addButton(tr("no"), QMessageBox.NoRole)
+        box.exec()
+        return box.clickedButton() is yes
+
     def _tag_menu(self, pos) -> None:
         it = self.tag_list.itemAt(pos)
         menu = QMenu(self)
-        menu.addAction("新建标签").triggered.connect(self.add_tag_dialog)
+        menu.addAction(tr("new_tag")).triggered.connect(self.add_tag_dialog)
         if it and it.data(ROLE_ID) != ALL_TAG:
             tid = it.data(ROLE_ID)
-            menu.addAction("重命名").triggered.connect(lambda: self.rename_tag(tid))
-            menu.addAction("更改颜色").triggered.connect(lambda: self._change_tag_color(tid))
+            menu.addAction(tr("rename")).triggered.connect(lambda: self.rename_tag(tid))
+            menu.addAction(tr("change_color")).triggered.connect(lambda: self._change_tag_color(tid))
             menu.addSeparator()
-            menu.addAction("删除标签").triggered.connect(lambda: self._delete_tag(tid))
+            menu.addAction(tr("delete_tag")).triggered.connect(lambda: self._delete_tag(tid))
         menu.exec(self.tag_list.mapToGlobal(pos))
 
     def _change_tag_color(self, tid: str) -> None:
         tag = self.store.tag(tid)
-        c = QColorDialog.getColor(QColor(tag["color"]), self, "标签颜色")
+        c = QColorDialog.getColor(QColor(tag["color"]), self, tr("tag_color"))
         if c.isValid():
             self.store.set_tag_color(tid, c.name())
             self.refresh_tags()
@@ -529,8 +593,7 @@ class StickyWindow(QWidget):
 
     def _delete_tag(self, tid: str) -> None:
         tag = self.store.tag(tid)
-        r = QMessageBox.question(self, "删除标签", f"删除标签「{tag['name']}」？\n其中的任务会保留在「全部」里。")
-        if r == QMessageBox.Yes:
+        if self._confirm(tr("delete_tag"), tr("delete_tag_confirm", name=tag["name"])):
             self.store.delete_tag(tid)
             self.refresh_tags()
             self.refresh_tasks()
@@ -554,7 +617,7 @@ class StickyWindow(QWidget):
             if due:
                 it.setData(ROLE_DUE, fmt_due(due, now))
                 it.setData(ROLE_OVERDUE, (not t["done"]) and due <= now)
-                it.setToolTip(f"{t['text']}\n截止：{due:%Y-%m-%d %H:%M}")
+                it.setToolTip(t["text"] + "\n" + tr("due_tooltip", due=f"{due:%Y-%m-%d %H:%M}"))
             else:
                 it.setToolTip(t["text"])
             tag = self.store.tag(t.get("tag_id"))
@@ -567,7 +630,7 @@ class StickyWindow(QWidget):
                 it.setForeground(QColor(c["muted"]))
             self.task_list.addItem(it)
         open_count = sum(1 for t in visible if not t["done"])
-        self.count_label.setText(f"{open_count} 项未完成" if visible else "暂无任务")
+        self.count_label.setText(tr("open_count", n=open_count) if visible else tr("no_tasks"))
         self._populating = False
 
     def _refresh_all(self) -> None:
@@ -612,10 +675,10 @@ class StickyWindow(QWidget):
         tid = it.data(ROLE_ID)
         task = self.store.task(tid)
         menu = QMenu(self)
-        menu.addAction("编辑").triggered.connect(lambda: self.task_list.editItem(it))
-        menu.addAction("设置截止时间…").triggered.connect(lambda: self.edit_due(tid))
-        move = menu.addMenu("移动到标签")
-        none_act = move.addAction("无标签")
+        menu.addAction(tr("edit")).triggered.connect(lambda: self.task_list.editItem(it))
+        menu.addAction(tr("set_due")).triggered.connect(lambda: self.edit_due(tid))
+        move = menu.addMenu(tr("move_to_tag"))
+        none_act = move.addAction(tr("no_tag"))
         none_act.triggered.connect(lambda: self._move_task(tid, None))
         for tag in self.store.tags:
             a = move.addAction(tag["name"])
@@ -623,7 +686,7 @@ class StickyWindow(QWidget):
             a.setChecked(task.get("tag_id") == tag["id"])
             a.triggered.connect(lambda _=False, t=tag["id"]: self._move_task(tid, t))
         menu.addSeparator()
-        menu.addAction("删除").triggered.connect(lambda: self._delete_task(tid))
+        menu.addAction(tr("delete")).triggered.connect(lambda: self._delete_task(tid))
         menu.exec(self.task_list.mapToGlobal(pos))
 
     def _move_task(self, tid: str, tag_id: Optional[str]) -> None:
@@ -656,7 +719,7 @@ class StickyWindow(QWidget):
         hits = self.store.pop_due_reminders(now)
         for t in hits:
             if self.tray:
-                self.tray.showMessage("任务到期", t["text"], make_icon(), 10_000)
+                self.tray.showMessage(tr("task_due"), t["text"], make_icon(), 10_000)
             QApplication.alert(self, 0)
         # Repaint overdue colors / "今天" labels even without new hits.
         if self.task_list.state() != QAbstractItemView.EditingState:

@@ -2,15 +2,15 @@
 from pathlib import Path
 
 THEMES = {
-    "yellow": {"name": "便签黄", "bg": "#fff7b1", "side": "#fbe98a", "text": "#3b3a30", "muted": "#8a856a",
+    "yellow": {"bg": "#fff7b1", "side": "#fbe98a", "text": "#3b3a30", "muted": "#8a856a",
                "accent": "#c9a400", "input": "#fffbe0", "border": "#e6d36a", "hover": "#f6ea9c", "sel": "#f0dc6e"},
-    "mint":   {"name": "薄荷绿", "bg": "#dff5e6", "side": "#c6ebd2", "text": "#24382c", "muted": "#6f8a78",
+    "mint":   {"bg": "#dff5e6", "side": "#c6ebd2", "text": "#24382c", "muted": "#6f8a78",
                "accent": "#2e9d5b", "input": "#f0fbf3", "border": "#a9dbb9", "hover": "#cfeeda", "sel": "#b5e3c4"},
-    "pink":   {"name": "樱花粉", "bg": "#fde4ec", "side": "#f9cddb", "text": "#43282f", "muted": "#9a7680",
+    "pink":   {"bg": "#fde4ec", "side": "#f9cddb", "text": "#43282f", "muted": "#9a7680",
                "accent": "#d8487a", "input": "#fff2f6", "border": "#f0b3c6", "hover": "#fad6e2", "sel": "#f5bfd1"},
-    "blue":   {"name": "天空蓝", "bg": "#e1effc", "side": "#c9e1f8", "text": "#22313f", "muted": "#6e8396",
+    "blue":   {"bg": "#e1effc", "side": "#c9e1f8", "text": "#22313f", "muted": "#6e8396",
                "accent": "#2f7fd1", "input": "#f1f8fe", "border": "#a9cbed", "hover": "#d3e7fa", "sel": "#b8d7f5"},
-    "dark":   {"name": "夜间", "bg": "#262a30", "side": "#1e2126", "text": "#e6e6e6", "muted": "#8b9097",
+    "dark":   {"bg": "#262a30", "side": "#1e2126", "text": "#e6e6e6", "muted": "#8b9097",
                "accent": "#e0b84f", "input": "#30353c", "border": "#3b4048", "hover": "#30353c", "sel": "#3a4049"},
 }
 
